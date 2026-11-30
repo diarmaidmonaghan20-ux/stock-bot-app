@@ -141,6 +141,12 @@ nav svg{width:22px;height:22px}
 .showk{font-size:14px;color:var(--mute);height:36px}
 .step{display:flex;gap:12px;margin:12px 0}.step b.n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-size:14px}
 .step small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.rule{font-size:13px;color:var(--mute);margin-top:8px;display:flex;gap:6px;align-items:center}
+.rule::before{content:"";width:8px;height:8px;border-radius:2px;background:var(--g2);flex:none}
+.rule.over::before{background:var(--amber)}
+.rulebox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px;text-align:center}
+.rulebox div{background:var(--bg);border-radius:12px;padding:10px 6px}.rulebox b{display:block;font:700 18px "Inter Tight",sans-serif}
+.rulebox small{font-size:12px;color:var(--mute)}
 /* setup */
 .setup{max-width:560px;margin:0 auto}
 .setup ol{padding-left:22px}.setup li{margin:8px 0}
@@ -213,6 +219,15 @@ function band(s){ const t = DATA?.thresholds || {buy:70,strong:80};
   return s == null ? "low" : s >= t.strong ? "strong" : s >= t.buy ? "" : s >= 50 ? "mid" : "low"; }
 const isFund = s => s.kind === "ETF" || s.kind === "MUTUALFUND";
 const owned = t => (DATA?.holdings || []).some(h => h.ticker === t);
+const eur = v => v == null ? "–" : "€" + Math.round(v).toLocaleString("en-IE");
+const P = () => DATA?.portfolio || null;
+function ruleText(s, long){
+  const z = s.sizing, p = P(); if (!z || !p || !p.max_pct) return "";
+  if (z.room_eur <= 0) return `You hold ${z.pct_now.toFixed(0)}%: at or over your ${p.max_pct}% rule`;
+  const wk = (p.weekly || [])[0], n = wk ? Math.max(1, Math.round(z.room_eur / wk)) : 0;
+  return long ? `Your ${p.max_pct}% rule allows up to ${eur(z.room_eur)} more${z.held_eur ? ` (you hold ${eur(z.held_eur)})` : ""}${n ? `, about ${n} week${n === 1 ? "" : "s"} of your ${eur(wk)} budget` : ""}`
+              : `Your ${p.max_pct}% rule: up to ${eur(z.room_eur)}`;
+}
 const ownTag = t => owned(t) ? `<span class="own">You own</span>` : "";
 function nextRun(){
   // bot schedule in UTC: weekdays 07:10 10:05 13:05 16:05 19:05 21:35, Sunday 18:00
@@ -289,6 +304,7 @@ function sigCard(s, kind){
       <div style="flex:1"><div class="tk">${esc(s.ticker)}${ownTag(s.ticker)}</div><div class="nm">${esc(s.name)}</div></div>
       <div class="px">${money(s.price, s.currency)}<small class="${cls(chg)}">${pct(chg)} last day</small></div></div>
     <span class="tag ${kind === "swing" ? "sw" : ""}">${kind === "long" ? "Long-term" : "2–4 months"} · ${esc(kind === "long" ? s.long_label : s.swing_label)}</span>
+    ${ruleText(s) ? `<div class="rule ${s.sizing && s.sizing.room_eur <= 0 ? "over" : ""}">${esc(ruleText(s))}</div>` : ""}
     <ul class="why">${why.map(x => `<li>${esc(x)}</li>`).join("")}${w.map(x => `<li class="w">${esc(x)}</li>`).join("")}</ul>
   </button>`;
 }
@@ -307,6 +323,8 @@ function brief(L, W){
     lines.push(need ? ["b", `${need} of your holdings need${need === 1 ? "s" : ""} a look (see Holdings).`]
       : watch ? ["w", `Your holdings are fine; ${watch} worth keeping an eye on.`] : ["", "Your holdings all look fine. No action needed."]);
   }
+  const pp = P();
+  if (pp && pp.weekly && pp.weekly.length) lines.push(["", `Portfolio about ${eur(pp.value_eur)}. Your budget: ${pp.weekly.map(eur).join("–")} a week, max ${pp.max_pct}% in any one stock.`]);
   const top = [...L.map(s => [s, "long", s.long]), ...W.map(s => [s, "swing", s.swing])].filter(([s]) => !owned(s.ticker)).sort((a, b) => b[2] - a[2])[0];
   return `<div class="brief"><h2>Today in a minute</h2>${lines.map(([c, x]) => `<p><i class="${c}"></i><span>${esc(x)}</span></p>`).join("")}
     ${top ? `<button class="best" data-t="${esc(top[0].ticker)}"><small>Top idea you don't own yet</small><b>${esc(top[0].name)}</b> (${esc(top[0].ticker)}) · ${top[1] === "long" ? "long-term" : "2–4 months"} score ${Math.round(top[2])} →</button>` : ""}</div>`;
@@ -355,12 +373,14 @@ function vHoldings(){
   if (!H.length) return `<div class="empty"><h3>No holdings added yet</h3>Tell Claude what you own on Revolut or Trading 212 (ticker, buy price, date, long-term or 2–4 month). The bot will then track your profit and warn you when it may be time to sell or take profit.</div>`;
   const tot = H.filter(h => h.gain_pct != null);
   const avg = tot.length ? tot.reduce((a,h) => a + h.gain_pct, 0) / tot.length : null;
-  return `<div class="sum"><div><b>${H.length}</b><small>holdings</small></div><div><b class="${cls(avg)}">${pct(avg)}</b><small>average gain</small></div><div><b>${H.filter(h => holdVerdict(h, DATA.stocks.find(s => s.ticker === h.ticker))[0] === "b").length}</b><small>need review</small></div></div>` +
-    H.slice().sort((a, b) => (b.gain_pct ?? 0) - (a.gain_pct ?? 0)).map(h => { const s = DATA.stocks.find(x => x.ticker === h.ticker); const [vc, vt, vs] = holdVerdict(h, s);
-      return `<button class="card" data-t="${esc(h.ticker)}"><div class="cardrow">${s ? `<div class="badge ${band(s.long)}">${Math.round(s.long)}</div>` : ""}<div style="flex:1"><div class="tk">${esc(h.ticker)}</div><div class="nm">${esc(h.name || "")}</div><div class="nm">Bought ${money(h.buy_price, h.currency)} → now ${money(h.price, h.currency)}</div></div>
+  const pv = P()?.value_eur;
+  return `<div class="sum"><div><b>${pv ? eur(pv) : H.length}</b><small>${pv ? "portfolio value" : "holdings"}</small></div><div><b class="${cls(avg)}">${pct(avg)}</b><small>average gain</small></div><div><b>${H.filter(h => holdVerdict(h, DATA.stocks.find(s => s.ticker === h.ticker))[0] === "b").length}</b><small>need review</small></div></div>` +
+    H.slice().sort((a, b) => (b.value_eur ?? 0) - (a.value_eur ?? 0)).map(h => { const s = DATA.stocks.find(x => x.ticker === h.ticker); const [vc, vt, vs] = holdVerdict(h, s);
+      return `<button class="card" data-t="${esc(h.ticker)}"><div class="cardrow">${s ? `<div class="badge ${band(s.long)}">${Math.round(s.long)}</div>` : ""}<div style="flex:1"><div class="tk">${esc(h.ticker)}</div><div class="nm">${esc(h.name || "")}</div><div class="nm">Bought ${money(h.buy_price, h.currency)} → now ${money(h.price, h.currency)}</div>${h.value_eur ? `<div class="nm">Worth ${eur(h.value_eur)} · ${h.weight_pct}% of portfolio</div>` : ""}</div>
       <div class="px"><span class="${cls(h.gain_pct)}" style="font:700 19px 'Inter Tight',sans-serif">${pct(h.gain_pct)}</span></div></div>
-      <div class="verdict ${vc}">${esc(vt)}<span>${esc(vs)}</span></div></button>`; }).join("") +
-    `<p class="note">The number on the left is the long-term score. Gains are in each stock's own currency, so they can differ slightly from your Revolut / Trading 212 figures in euros. Bought or sold something? Tell Claude and it'll update the list.</p>`;
+      <div class="verdict ${vc}">${esc(vt)}<span>${esc(vs)}</span></div>
+      ${P()?.max_pct && h.weight_pct > P().max_pct ? `<div class="rule over">Above your ${P().max_pct}% rule. Info only: you could put new money into other stocks instead.</div>` : ""}</button>`; }).join("") +
+    `<p class="note">Sorted by value. The number on the left is the long-term score. Values are in euros at today's exchange rates; gains are in each stock's own currency, so they can differ slightly from your Revolut / Trading 212 figures in euros. Bought or sold something? Tell Claude and it'll update the list.</p>`;
 }
 function vRecord(){
   const px = Object.fromEntries(DATA.stocks.map(s => [s.ticker, s]));
@@ -409,7 +429,10 @@ function openStock(t){
   const lv = s.long, sv = isFund(s) ? null : s.swing, T = DATA.thresholds;
   const say = v => v == null ? "" : v >= T.strong ? "a strong buy" : v >= T.buy ? "a buy" : v >= 50 ? "a hold: fine to own, not a standout buy" : v >= 35 ? "weak right now" : "one to avoid for now";
   const say2 = v => v >= T.strong ? "a strong setup" : v >= T.buy ? "a good setup" : v >= 50 ? "only an average setup" : "not a good setup right now";
-  const plain = `Long-term, the bot rates ${s.name.split(" ")[0]} ${say(lv)}.` + (sv != null ? ` For a 2–4 month trade it's ${say2(sv)}.` : "") + (owned(s.ticker) ? " You already own it." : "");
+  let nice = s.name.replace(/\s+ORD\b.*$/i, "").replace(/\s*\(The\)\s*$/i, "");
+  for (let i = 0; i < 3; i++) nice = nice.replace(/[\s,]+(PLC|Inc\.?|Corporation|Corp\.?|Company|SE|AG|N\.?V\.?|S\.?A\.?|A\/S|Co\.?|Ltd\.?|B|and)\s*$/i, "").trim();
+  if (nice === nice.toUpperCase()) nice = nice.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\bOf\b/g, "of");
+  const plain = `Long-term, the bot rates ${nice} ${say(lv)}.` + (sv != null ? ` For a 2–4 month trade it's ${say2(sv)}.` : "") + (owned(s.ticker) ? " You already own it." : "");
   const sh = $("#sheet");
   sh.innerHTML = `<div class="dhead"><button class="back" id="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
     <h2>${esc(s.ticker)}${ownTag(s.ticker)}</h2><div class="nm">${esc(s.name)}</div>
@@ -419,6 +442,10 @@ function openStock(t){
       <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Price chart"></svg></div>
       <div class="legend"><span style="--c:var(--ink)">Price</span><span style="--c:#3c9d7f">50-day avg</span><span style="--c:var(--coral)">200-day avg</span></div>
       <div class="verdict" style="margin:16px 0 4px">In plain English<span>${esc(plain)}</span></div>
+      ${s.sizing && P()?.max_pct ? `<div class="card" style="margin-top:12px"><h3 style="font-size:17px">Your buying rule</h3>
+        <p class="note" style="margin-top:4px">${esc(ruleText(s, true))}.</p>
+        <div class="rulebox"><div><b>${eur(s.sizing.limit_eur)}</b><small>${P().max_pct}% limit</small></div><div><b>${eur(s.sizing.held_eur)}</b><small>you hold</small></div><div><b>${eur(s.sizing.room_eur)}</b><small>room left</small></div></div>
+        <p class="note">This is your own rule applied to your portfolio, not advice to buy.</p></div>` : ""}
       <div class="sec" style="margin-top:18px">Scores <span style="font-weight:400">(70+ = buy signal)</span></div>
       <div class="dials">${dial(s.long, "Long-term", s.long_label)}${isFund(s) ? dial(null, "2–4 months", "Not used for ETFs") : dial(s.swing, "2–4 months", s.swing_label)}</div>
       <div class="card" style="margin-top:10px"><h3 style="font-size:17px">Why: long-term</h3>${partsHtml(d.long_parts, LP)}
