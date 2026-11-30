@@ -117,6 +117,30 @@ nav svg{width:22px;height:22px}
 .rng button[aria-pressed=true]{background:var(--g);color:#fff;border-color:var(--g)}
 .link{display:inline-flex;align-items:center;height:44px;color:var(--g2);font-weight:600}
 @media (prefers-color-scheme:dark){.link{color:var(--lime)}}
+/* friendly additions */
+.hbtns{display:flex;gap:8px}
+.brief{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+.brief h2{font-size:21px;margin-bottom:10px}
+.brief p{margin:6px 0;display:flex;gap:10px;align-items:flex-start}
+.brief p i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:.5em;background:var(--up)}
+.brief p i.w{background:var(--amber)}.brief p i.b{background:var(--coral)}
+.brief .best{margin-top:12px;width:100%;text-align:left;background:light-dark(#e6f5c8,#1f3a2a);border-radius:12px;padding:12px 14px}
+.brief .best small{display:block;font-size:12px;color:var(--mute)}
+.own{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--g);color:#fff;vertical-align:2px;margin-left:6px}
+.verdict{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:14px;font-weight:600;background:light-dark(#e6f5c8,#1f3a2a);color:light-dark(#00463c,#cfeeb5)}
+.verdict.w{background:light-dark(#fff1d6,#3a2f14);color:light-dark(#7a5200,#f5d08a)}
+.verdict.b{background:light-dark(#ffe3de,#3d1d18);color:light-dark(#9c2a17,#ffb4a6)}
+.verdict span{display:block;font-weight:400;font-size:13px;opacity:.9;margin-top:2px}
+.stats small.h{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+.help h3{font-size:18px;margin:18px 0 6px}
+.help dl{margin:0}.help dt{font-weight:600;margin-top:10px}.help dd{margin:2px 0 0;color:var(--mute)}
+.legend2{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center}
+.legend2 .badge{width:44px;height:44px;font-size:16px;border-radius:12px}
+.ptr{height:0;overflow:hidden;text-align:center;font-size:13px;color:var(--mute);transition:height .15s}
+.next{font-size:12px;color:var(--lime);opacity:.7}
+.showk{font-size:14px;color:var(--mute);height:36px}
+.step{display:flex;gap:12px;margin:12px 0}.step b.n{flex:none;width:28px;height:28px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-size:14px}
+.step small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
 /* setup */
 .setup{max-width:560px;margin:0 auto}
 .setup ol{padding-left:22px}.setup li{margin:8px 0}
@@ -137,12 +161,14 @@ nav svg{width:22px;height:22px}
 <body>
 <header class="top" id="top">
   <div class="row">
-    <div><h1>Stock Signals</h1><div class="upd" id="upd">Loading…</div></div>
-    <button class="refresh" id="refresh" aria-label="Refresh"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e6f5c8" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+    <div><h1>Stock Signals</h1><div class="upd" id="upd">Loading…</div><div class="next" id="next"></div></div>
+    <div class="hbtns"><button class="refresh" id="helpb" aria-label="Help"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e6f5c8" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.4"/><path d="M12 17h.01"/></svg></button>
+    <button class="refresh" id="refresh" aria-label="Refresh"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e6f5c8" stroke-width="2.2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>
   </div>
   <div class="mood" id="mood"></div>
 </header>
 
+<div class="ptr" id="ptr">Release to refresh</div>
 <main id="main"></main>
 
 <nav id="nav" aria-label="Sections">
@@ -186,6 +212,27 @@ function ago(iso){
 function band(s){ const t = DATA?.thresholds || {buy:70,strong:80};
   return s == null ? "low" : s >= t.strong ? "strong" : s >= t.buy ? "" : s >= 50 ? "mid" : "low"; }
 const isFund = s => s.kind === "ETF" || s.kind === "MUTUALFUND";
+const owned = t => (DATA?.holdings || []).some(h => h.ticker === t);
+const ownTag = t => owned(t) ? `<span class="own">You own</span>` : "";
+function nextRun(){
+  // bot schedule in UTC: weekdays 07:10 10:05 13:05 16:05 19:05 21:35, Sunday 18:00
+  const wk = [[7,10],[10,5],[13,5],[16,5],[19,5],[21,35]], now = new Date();
+  for (let d = 0; d < 8; d++) {
+    const day = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + d));
+    const dow = day.getUTCDay(), slots = dow === 0 ? [[18,0]] : dow === 6 ? [] : wk;
+    for (const [h, m] of slots) { const t = new Date(day); t.setUTCHours(h, m); if (t > now) return t; }
+  }
+  return null;
+}
+function holdVerdict(h, s){
+  if ((h.alerts || []).length) return ["b", "Review this one", h.alerts[0]];
+  const v = s?.long;
+  if (v == null) return ["", "Keep holding", "No warning signs."];
+  if (v >= 70) return ["", "Strong: keep holding", "Good business, healthy trend. The bot rates it a buy even now."];
+  if (v >= 50) return ["", "OK: keep holding", "Nothing worrying. No action needed."];
+  if (v >= 40) return ["w", "Keep an eye on it", "Its score is getting weak. You'll get a notification if it drops below 40."];
+  return ["b", "Review this one", "Weak score: re-check why you own it."];
+}
 
 /* ---------- data ---------- */
 async function gh(path){
@@ -205,7 +252,9 @@ async function load(){
     store.set("cache", JSON.stringify({d, l: LOG}));
     render();
   } catch (e) {
-    if (e.message === "auth") { showSetup("That key didn't work (GitHub said " + e.status + "). Check it can read the stock-bot repo, then paste it again."); }
+    if (e.message === "auth") { showSetup(e.status === 401
+        ? "GitHub didn't accept that key. It may have been copied wrongly or has expired. Make a new one and paste it again."
+        : "That key works but can't see your data. When making it, choose 'Only select repositories' → stock-bot (not stock-bot-app), and set Contents to Read-only."); }
     else { $("#upd").textContent = DATA ? "Offline – showing data from " + ago(DATA.generated) : "Couldn't connect. Pull to retry."; }
   } finally { $("#refresh").classList.remove("spin"); }
 }
@@ -214,6 +263,8 @@ async function load(){
 function header(){
   if (!DATA) return;
   $("#upd").textContent = "Updated " + ago(DATA.generated);
+  const n = nextRun();
+  $("#next").textContent = n ? "Next update " + n.toLocaleString("en-IE", {weekday: n.toDateString() === new Date().toDateString() ? undefined : "short", hour:"2-digit", minute:"2-digit"}) : "";
   const names = {us:"US", europe:"Europe"};
   $("#mood").innerHTML = Object.entries(DATA.regimes || {}).map(([k, r]) =>
     `<span class="chip ${r.healthy ? "" : "bad"}"><b>${esc(names[k] || k)}</b> ${r.healthy ? "market healthy" : "market in downtrend"}${r.pct_vs_200d != null ? " · " + pct(r.pct_vs_200d) + " vs 200d" : ""}</span>`).join("");
@@ -235,18 +286,38 @@ function sigCard(s, kind){
   const chg = s.chart ? (s.price / s.chart.c[Math.max(0, s.chart.c.length - 2)] - 1) * 100 : null;
   return `<button class="card" data-t="${esc(s.ticker)}">
     <div class="cardrow"><div class="badge ${band(sc)}">${Math.round(sc)}</div>
-      <div style="flex:1"><div class="tk">${esc(s.ticker)}</div><div class="nm">${esc(s.name)}</div></div>
-      <div class="px">${money(s.price, s.currency)}<small class="${cls(chg)}">${pct(chg)} today</small></div></div>
+      <div style="flex:1"><div class="tk">${esc(s.ticker)}${ownTag(s.ticker)}</div><div class="nm">${esc(s.name)}</div></div>
+      <div class="px">${money(s.price, s.currency)}<small class="${cls(chg)}">${pct(chg)} last day</small></div></div>
     <span class="tag ${kind === "swing" ? "sw" : ""}">${kind === "long" ? "Long-term" : "2–4 months"} · ${esc(kind === "long" ? s.long_label : s.swing_label)}</span>
     <ul class="why">${why.map(x => `<li>${esc(x)}</li>`).join("")}${w.map(x => `<li class="w">${esc(x)}</li>`).join("")}</ul>
   </button>`;
+}
+function brief(L, W){
+  const t = DATA.thresholds, R = DATA.regimes || {}, lines = [];
+  const bad = Object.entries(R).filter(([, r]) => !r.healthy).map(([k]) => k === "us" ? "US" : "European");
+  lines.push(bad.length ? [`w`, `The ${bad.join(" and ")} market is in a downtrend, so be a bit more careful with new buys.`]
+                        : ["", "Markets look healthy."]);
+  const strong = L.filter(s => s.long >= t.strong).length;
+  lines.push(L.length || W.length ? ["", `${L.length} long-term buy signal${L.length === 1 ? "" : "s"}${strong ? ` (${strong} strong)` : ""} and ${W.length} short-term setup${W.length === 1 ? "" : "s"} today.`]
+                                  : ["w", "No buy signals today. Nothing to do; the bot will notify you."]);
+  const H = DATA.holdings || [];
+  if (H.length) {
+    const need = H.filter(h => holdVerdict(h, DATA.stocks.find(s => s.ticker === h.ticker))[0] === "b").length;
+    const watch = H.filter(h => holdVerdict(h, DATA.stocks.find(s => s.ticker === h.ticker))[0] === "w").length;
+    lines.push(need ? ["b", `${need} of your holdings need${need === 1 ? "s" : ""} a look (see Holdings).`]
+      : watch ? ["w", `Your holdings are fine; ${watch} worth keeping an eye on.`] : ["", "Your holdings all look fine. No action needed."]);
+  }
+  const top = [...L.map(s => [s, "long", s.long]), ...W.map(s => [s, "swing", s.swing])].filter(([s]) => !owned(s.ticker)).sort((a, b) => b[2] - a[2])[0];
+  return `<div class="brief"><h2>Today in a minute</h2>${lines.map(([c, x]) => `<p><i class="${c}"></i><span>${esc(x)}</span></p>`).join("")}
+    ${top ? `<button class="best" data-t="${esc(top[0].ticker)}"><small>Top idea you don't own yet</small><b>${esc(top[0].name)}</b> (${esc(top[0].ticker)}) · ${top[1] === "long" ? "long-term" : "2–4 months"} score ${Math.round(top[2])} →</button>` : ""}</div>`;
 }
 function vToday(){
   const t = DATA.thresholds.buy, S = DATA.stocks;
   const L = S.filter(s => s.long >= t).sort((a,b) => b.long - a.long);
   const W = S.filter(s => s.swing != null && s.swing >= t).sort((a,b) => b.swing - a.swing);
   const near = S.filter(s => s.long < t && s.long >= t - 6).sort((a,b) => b.long - a.long).slice(0, 4);
-  let h = `<div class="sec">Long-term buy signals (${L.length})</div>`;
+  let h = brief(L, W);
+  h += `<div class="sec">Long-term buy signals (${L.length})</div>`;
   h += L.length ? L.map(s => sigCard(s, "long")).join("") : `<div class="empty"><h3>No long-term signals right now</h3>Nothing scores ${t}+ today. That's normal; patience is a strategy.</div>`;
   h += `<div class="sec" style="margin-top:18px">2–4 month setups (${W.length})</div>`;
   h += W.length ? W.map(s => sigCard(s, "swing")).join("") : `<div class="empty"><h3>No short-term setups right now</h3>The bot will notify you when one appears.</div>`;
@@ -270,7 +341,7 @@ function stockRows(){
   const bar = v => v == null ? `<span class="bar">–</span>` :
     `<span class="bar ${v >= DATA.thresholds.buy ? "hi" : v < 40 ? "lo" : ""}">${Math.round(v)}<i><b style="width:${Math.max(3, v)}%"></b></i></span>`;
   return `<div class="lrow lhead"><span>${sortBy === "dip" ? "From 1-year high" : "Stock"}</span><span>Long-term</span><span>2–4 month</span></div>
-    <div class="list">${S.map(s => `<button class="lrow" data-t="${esc(s.ticker)}"><span><span class="tk">${esc(s.ticker)}</span>
+    <div class="list">${S.map(s => `<button class="lrow" data-t="${esc(s.ticker)}"><span><span class="tk">${esc(s.ticker)}${ownTag(s.ticker)}</span>
     <span class="nm">${sortBy === "dip" ? pct(s.details.pct_from_high) + " · " : ""}${esc(s.name)}</span></span>${bar(s.long)}${bar(s.swing)}</button>`).join("")}</div>`;
 }
 function bindStocks(){
@@ -284,10 +355,12 @@ function vHoldings(){
   if (!H.length) return `<div class="empty"><h3>No holdings added yet</h3>Tell Claude what you own on Revolut or Trading 212 (ticker, buy price, date, long-term or 2–4 month). The bot will then track your profit and warn you when it may be time to sell or take profit.</div>`;
   const tot = H.filter(h => h.gain_pct != null);
   const avg = tot.length ? tot.reduce((a,h) => a + h.gain_pct, 0) / tot.length : null;
-  return `<div class="sum"><div><b>${H.length}</b><small>holdings</small></div><div><b class="${cls(avg)}">${pct(avg)}</b><small>average gain</small></div><div><b>${H.filter(h => (h.alerts||[]).length).length}</b><small>need review</small></div></div>` +
-    H.map(h => `<button class="card" data-t="${esc(h.ticker)}"><div class="cardrow"><div style="flex:1"><div class="tk">${esc(h.ticker)}</div><div class="nm">${esc(h.name || "")} · ${h.style === "swing" ? "2–4 month trade" : "long-term"}</div></div>
-      <div class="px">${money(h.price, h.currency)}<small class="${cls(h.gain_pct)}">${pct(h.gain_pct)} since ${esc(h.buy_date)}</small></div></div>
-      <ul class="why">${(h.alerts || []).map(a => `<li class="w">${esc(a)}</li>`).join("") || `<li>All fine, no action needed</li>`}</ul></button>`).join("");
+  return `<div class="sum"><div><b>${H.length}</b><small>holdings</small></div><div><b class="${cls(avg)}">${pct(avg)}</b><small>average gain</small></div><div><b>${H.filter(h => holdVerdict(h, DATA.stocks.find(s => s.ticker === h.ticker))[0] === "b").length}</b><small>need review</small></div></div>` +
+    H.slice().sort((a, b) => (b.gain_pct ?? 0) - (a.gain_pct ?? 0)).map(h => { const s = DATA.stocks.find(x => x.ticker === h.ticker); const [vc, vt, vs] = holdVerdict(h, s);
+      return `<button class="card" data-t="${esc(h.ticker)}"><div class="cardrow">${s ? `<div class="badge ${band(s.long)}">${Math.round(s.long)}</div>` : ""}<div style="flex:1"><div class="tk">${esc(h.ticker)}</div><div class="nm">${esc(h.name || "")}</div><div class="nm">Bought ${money(h.buy_price, h.currency)} → now ${money(h.price, h.currency)}</div></div>
+      <div class="px"><span class="${cls(h.gain_pct)}" style="font:700 19px 'Inter Tight',sans-serif">${pct(h.gain_pct)}</span></div></div>
+      <div class="verdict ${vc}">${esc(vt)}<span>${esc(vs)}</span></div></button>`; }).join("") +
+    `<p class="note">The number on the left is the long-term score. Gains are in each stock's own currency, so they can differ slightly from your Revolut / Trading 212 figures in euros. Bought or sold something? Tell Claude and it'll update the list.</p>`;
 }
 function vRecord(){
   const px = Object.fromEntries(DATA.stocks.map(s => [s.ticker, s]));
@@ -320,20 +393,33 @@ function openStock(t){
   cur = s; range = 260;
   const d = s.details, ch = s.chart;
   const chg1 = ch ? (s.price / ch.c[0] - 1) * 100 : null;
-  const st = [["RSI (14)", d.rsi], ["vs 200-day avg", pct(d.pct_vs_200d)], ["From 1-year high", pct(d.pct_from_high)], ["6-month return", pct(d.ret_6m)],
-    ["1-year return", pct(d.ret_1y)], ["Forward P/E", d.fwd_pe ? Number(d.fwd_pe).toFixed(1) : "–"],
-    ["Analyst target", d.analyst_upside != null ? pct(d.analyst_upside) : "–"], ["Analyst rating", d.analyst_rec ? Number(d.analyst_rec).toFixed(1) + " (1 = strong buy)" : "–"],
-    ["Analysts", d.analysts || "–"], ["Sector", d.sector || "–"]];
-  if (d.earnings) st.push(["Next earnings", d.earnings]);
+  const rh = d.rsi == null ? "" : d.rsi < 30 ? "Oversold: has fallen a lot recently" : d.rsi > 70 ? "Overbought: has risen fast, may cool off" : d.rsi < 45 ? "Cooling off, fine" : "Normal range";
+  const ar = d.analyst_rec, arh = !ar ? "" : ar <= 1.8 ? "Strong buy" : ar <= 2.5 ? "Buy" : ar <= 3.2 ? "Hold" : "Sell";
+  const pe = d.fwd_pe ? Number(d.fwd_pe) : null, peh = pe == null ? "" : pe <= 0 ? "Not making a profit" : pe < 15 ? "Cheap" : pe < 25 ? "Fair price" : pe < 40 ? "Pricey" : "Very expensive";
+  const st = [
+    ["Momentum (RSI)", d.rsi, rh],
+    ["vs 200-day average", pct(d.pct_vs_200d), d.pct_vs_200d == null ? "" : d.pct_vs_200d >= 0 ? "Above: long-term uptrend" : "Below: long-term downtrend"],
+    ["From 1-year high", pct(d.pct_from_high), d.pct_from_high == null ? "" : d.pct_from_high > -5 ? "Near its high" : d.pct_from_high > -20 ? "A modest dip" : "A big drop"],
+    ["1-year return", pct(d.ret_1y), ""], ["6-month return", pct(d.ret_6m), ""],
+    ["Price / earnings (next yr)", pe ? pe.toFixed(1) : "–", peh],
+    ["Analysts' target", d.analyst_upside != null ? pct(d.analyst_upside) : "–", d.analyst_upside != null ? "Where analysts think the price goes in 12 months" : ""],
+    ["Analysts' rating", ar ? arh : "–", d.analysts ? `${d.analysts} analysts (${Number(ar).toFixed(1)} on a 1–5 scale)` : ""],
+    ["Sector", d.sector || "–", ""]];
+  if (d.earnings) st.push(["Next earnings", d.earnings, "Price can jump either way around this date"]);
+  const lv = s.long, sv = isFund(s) ? null : s.swing, T = DATA.thresholds;
+  const say = v => v == null ? "" : v >= T.strong ? "a strong buy" : v >= T.buy ? "a buy" : v >= 50 ? "a hold: fine to own, not a standout buy" : v >= 35 ? "weak right now" : "one to avoid for now";
+  const say2 = v => v >= T.strong ? "a strong setup" : v >= T.buy ? "a good setup" : v >= 50 ? "only an average setup" : "not a good setup right now";
+  const plain = `Long-term, the bot rates ${s.name.split(" ")[0]} ${say(lv)}.` + (sv != null ? ` For a 2–4 month trade it's ${say2(sv)}.` : "") + (owned(s.ticker) ? " You already own it." : "");
   const sh = $("#sheet");
   sh.innerHTML = `<div class="dhead"><button class="back" id="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
-    <h2>${esc(s.ticker)}</h2><div class="nm">${esc(s.name)}</div>
+    <h2>${esc(s.ticker)}${ownTag(s.ticker)}</h2><div class="nm">${esc(s.name)}</div>
     <div class="big">${money(s.price, s.currency)}</div><div class="chg">${pct(chg1)} over the past year</div></div>
     <main style="padding-bottom:40px">
       <div class="rng" role="group" aria-label="Chart range">${[[63,"3M"],[126,"6M"],[260,"1Y"]].map(([n,l]) => `<button data-r="${n}" aria-pressed="${n === 260}">${l}</button>`).join("")}</div>
       <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Price chart"></svg></div>
       <div class="legend"><span style="--c:var(--ink)">Price</span><span style="--c:#3c9d7f">50-day avg</span><span style="--c:var(--coral)">200-day avg</span></div>
-      <div class="sec" style="margin-top:18px">Scores</div>
+      <div class="verdict" style="margin:16px 0 4px">In plain English<span>${esc(plain)}</span></div>
+      <div class="sec" style="margin-top:18px">Scores <span style="font-weight:400">(70+ = buy signal)</span></div>
       <div class="dials">${dial(s.long, "Long-term", s.long_label)}${isFund(s) ? dial(null, "2–4 months", "Not used for ETFs") : dial(s.swing, "2–4 months", s.swing_label)}</div>
       <div class="card" style="margin-top:10px"><h3 style="font-size:17px">Why: long-term</h3>${partsHtml(d.long_parts, LP)}
         <ul class="why">${s.long_reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
@@ -342,7 +428,7 @@ function openStock(t){
       ${s.warnings.length ? `<div class="card"><h3 style="font-size:17px">Watch out</h3><ul class="why">${s.warnings.map(x => `<li class="w">${esc(x)}</li>`).join("")}</ul></div>` : ""}
       ${d.headline ? `<div class="card"><h3 style="font-size:17px">Latest headline</h3><p style="margin:6px 0 0">${esc(d.headline)}</p><p class="note" style="margin-top:4px">News tone: ${d.news > 0.15 ? "positive" : d.news < -0.15 ? "negative" : "neutral"}</p></div>` : ""}
       <div class="sec" style="margin-top:14px">Key numbers</div>
-      <div class="stats">${st.map(([k,v]) => `<div><small>${k}</small><b>${esc(v ?? "–")}</b></div>`).join("")}</div>
+      <div class="stats">${st.map(([k,v,h]) => `<div><small>${k}</small><b>${esc(v ?? "–")}</b>${h ? `<small class="h">${esc(h)}</small>` : ""}</div>`).join("")}</div>
       <a class="link" href="https://finance.yahoo.com/quote/${encodeURIComponent(s.ticker)}" target="_blank" rel="noopener">Open on Yahoo Finance →</a>
       <p class="note">Automated research, not financial advice.</p>
     </main>`;
@@ -354,7 +440,7 @@ function openStock(t){
   drawChart();
 }
 function closeStock(){ $("#sheet").classList.remove("open"); cur = null; }
-window.addEventListener("popstate", () => { if (cur) closeStock(); });
+window.addEventListener("popstate", () => { $("#sheet").classList.remove("open"); cur = null; });
 
 function drawChart(){
   const svg = $("#chart"); if (!svg || !cur || !cur.chart) return;
@@ -386,42 +472,80 @@ function drawChart(){
 }
 const ro = new ResizeObserver(() => drawChart()); ro.observe($("#sheet"));
 
+/* ---------- help ---------- */
+function openHelp(){
+  const sh = $("#sheet"); cur = null;
+  const T = DATA?.thresholds || {buy:70, strong:80};
+  sh.innerHTML = `<div class="dhead"><button class="back" id="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>Back</button><h2>How it works</h2></div>
+  <main class="help" style="padding-bottom:40px">
+    <p>The bot checks your watchlist 5 times every weekday using free market data. It gives each stock two scores out of 100 and sends a notification when one crosses ${T.buy}.</p>
+    <h3>The two scores</h3>
+    <dl><dt>Long-term (years)</dt><dd>Is it a good business at a fair price? Looks at profits, growth, debt, valuation, analysts, news and the long-term trend.</dd>
+    <dt>2–4 months</dt><dd>Is it set up for a move soon? Looks at trend, momentum, a healthy dip to buy into, and news. Not used for ETFs.</dd></dl>
+    <h3>What the colours mean</h3>
+    <div class="legend2"><div class="badge strong">${T.strong}+</div><span><b>Strong buy signal</b>: the best setups</span>
+      <div class="badge">${T.buy}+</div><span><b>Buy signal</b>: worth a closer look</span>
+      <div class="badge mid">50+</div><span><b>Hold</b>: fine to own, not a standout buy</span>
+      <div class="badge low">&lt;50</div><span><b>Weak or avoid</b></span></div>
+    <h3>Words you'll see</h3>
+    <dl><dt>200-day average</dt><dd>The average price over the last ~10 months. Above it usually means a long-term uptrend; below means a downtrend.</dd>
+      <dt>50-day average</dt><dd>The same idea over ~2.5 months: the medium-term trend.</dd>
+      <dt>RSI (momentum)</dt><dd>0–100. Under 30 means it has fallen hard (possibly a bargain); over 70 means it has run up fast (may cool off).</dd>
+      <dt>P/E (price / earnings)</dt><dd>How many years of profit you pay for. Under 15 is cheap, 15–25 fair, 40+ expensive.</dd>
+      <dt>Analysts' target</dt><dd>Where professional analysts expect the price in 12 months, compared with today.</dd>
+      <dt>MACD turn</dt><dd>A sign that a falling price has started to turn up.</dd>
+      <dt>Market in downtrend</dt><dd>The whole US or European market is below its 200-day average. The bot lowers short-term scores then.</dd></dl>
+    <h3>Notifications</h3>
+    <p>Morning summary at 7:10, checks at 10:05, 13:05, 16:05, 19:05 and 21:35 on weekdays, and a review on Sunday at 18:00 (Irish winter time). The same alert won't repeat for 14 days.</p>
+    <h3>Important</h3><p>This is automated research, not financial advice. No tool can predict the market. Use the signals as a shortlist and decide for yourself.</p>
+    <h3>Settings</h3><button class="btn ghost" id="disc">Disconnect this phone (remove key)</button>
+  </main>`;
+  sh.classList.add("open"); sh.scrollTop = 0;
+  try { history.pushState({s:1}, ""); } catch(e){}
+  $("#back").onclick = () => history.state?.s ? history.back() : $("#sheet").classList.remove("open");
+  $("#disc").onclick = () => { store.del("gh_token"); store.del("cache"); DATA = null; sh.classList.remove("open"); showSetup("Disconnected. Paste a key to connect again."); };
+}
+
 /* ---------- setup ---------- */
 function showSetup(err){
   $("#upd").textContent = "One-time setup";
   $("#mood").innerHTML = "";
   $("#main").innerHTML = `<div class="setup card">
     <h2 style="font-size:24px">Connect your bot</h2>
-    <p>The app reads your scores from your private <b>stock-bot</b> repo on GitHub. It needs a read-only key, which stays on this phone only.</p>
-    <ol>
-      <li>Open <a class="link" style="height:auto;display:inline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a> (sign in if asked).</li>
-      <li>Name: <code>Stock app</code>. Expiration: pick the longest offered (or "No expiration").</li>
-      <li>Repository access: <b>Only select repositories</b> → choose <code>stock-bot</code>.</li>
-      <li>Permissions → Repository permissions → <b>Contents: Read-only</b>.</li>
-      <li>Tap <b>Generate token</b>, copy it, and paste it below.</li>
-    </ol>
-    <form id="tf"><input class="field" id="tok" type="password" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub key">
-    <div class="err" id="err">${esc(err || "")}</div><button class="btn" type="submit">Connect</button></form>
-    <p class="note">The key can only read this one repo, and can't change anything. Delete it any time on GitHub.</p></div>`;
+    <p>The app reads your scores from your private <b>stock-bot</b> repo. It needs a read-only GitHub key. You do this once, and the key stays on this phone.</p>
+    <div class="step"><b class="n">1</b><div>Tap <a class="link" style="height:auto;display:inline" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">make a GitHub key</a> and sign in if asked.</div></div>
+    <div class="step"><b class="n">2</b><div><b>Token name:</b> Stock app<br><b>Expiration:</b> the longest option, or "No expiration"</div></div>
+    <div class="step"><b class="n">3</b><div><b>Repository access:</b> Only select repositories → <b>stock-bot</b><small>Not stock-bot-app.</small></div></div>
+    <div class="step"><b class="n">4</b><div><b>Repository permissions:</b> Contents → <b>Read-only</b><small>Tap "Add permissions" if you see it. Metadata gets added automatically, which is fine. Leave "Account permissions" empty.</small></div></div>
+    <div class="step"><b class="n">5</b><div>Tap <b>Generate token</b>, copy the key (starts with <code>github_pat_</code>) and paste it here.</div></div>
+    <form id="tf"><input class="field" id="tok" type="password" placeholder="Paste key here: github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub key">
+    <button type="button" class="showk" id="showk">Show key</button>
+    <div class="err" id="err" role="alert">${esc(err || "")}</div><button class="btn" type="submit">Connect</button></form>
+    <p class="note">The key can only read this one repo and can't change anything. You can delete it on GitHub any time.</p></div>`;
+  $("#showk").onclick = () => { const i = $("#tok"); i.type = i.type === "password" ? "text" : "password"; $("#showk").textContent = i.type === "password" ? "Show key" : "Hide key"; };
   $("#tf").addEventListener("submit", e => { e.preventDefault(); const v = $("#tok").value.trim();
     if (!v) { $("#err").textContent = "Paste your key first."; return; }
+    if (!/^(github_pat_|ghp_)/.test(v)) { $("#err").textContent = "That doesn't look like a GitHub key. It should start with github_pat_"; return; }
     store.set("gh_token", v); $("#main").innerHTML = `<div class="empty"><h3>Connecting…</h3></div>`; load(); });
 }
 
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const c = e.target.closest("[data-t]"); if (c && !e.target.closest("#sheet .rng")) { openStock(c.dataset.t); return; }
+  const c = e.target.closest("[data-t]"); if (c && DATA && !e.target.closest("#sheet .rng")) { openStock(c.dataset.t); return; }
   const n = e.target.closest("nav button"); if (n && DATA) { view = n.dataset.v; render(); window.scrollTo(0, 0); }
 });
 $("#refresh").onclick = () => load();
-$("#upd").addEventListener("dblclick", () => { store.del("gh_token"); showSetup("Key removed."); });
+$("#helpb").onclick = () => openHelp();
+let py = null, pd = 0;
+addEventListener("touchstart", e => { py = (scrollY <= 0 && !$("#sheet").classList.contains("open")) ? e.touches[0].clientY : null; }, {passive:true});
+addEventListener("touchmove", e => { if (py == null) return; pd = Math.max(0, Math.min(90, e.touches[0].clientY - py));
+  $("#ptr").style.height = (pd > 20 ? Math.min(44, pd / 2) : 0) + "px"; $("#ptr").textContent = pd > 70 ? "Release to refresh" : "Pull to refresh"; }, {passive:true});
+addEventListener("touchend", () => { if (py != null && pd > 70) load(); py = null; pd = 0; $("#ptr").style.height = "0"; });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && DATA && Date.now() - new Date(DATA.generated) > 15*60000) load(); });
 
 /* start: show cached data instantly, then refresh */
 try { const c = JSON.parse(store.get("cache") || "null"); if (c && c.d) { DATA = c.d; LOG = c.l || []; render(); } } catch(e) {}
-if (location.hash.startsWith("#demo")) { const [, v, t] = location.hash.split("-");
-  fetch("demo.json").then(r => r.json()).then(j => { DATA = j.d; LOG = j.l; if (v) view = v; render(); if (t) openStock(t); }); }
-else load();
+load();
 }
 </script>
 </body>
