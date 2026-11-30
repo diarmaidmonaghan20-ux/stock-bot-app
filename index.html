@@ -498,11 +498,18 @@ function openHelp(){
     <h3>Notifications</h3>
     <p>Morning summary at 7:10, checks at 10:05, 13:05, 16:05, 19:05 and 21:35 on weekdays, and a review on Sunday at 18:00 (Irish winter time). The same alert won't repeat for 14 days.</p>
     <h3>Important</h3><p>This is automated research, not financial advice. No tool can predict the market. Use the signals as a shortlist and decide for yourself.</p>
-    <h3>Settings</h3><button class="btn ghost" id="disc">Disconnect this phone (remove key)</button>
+    <h3>Settings</h3>
+    <button class="btn" id="copyk">Copy my key</button>
+    <p class="note" id="copymsg" role="status" style="margin-top:6px">Use this to set up the app on another device. Keep the key private.</p>
+    <button class="btn ghost" id="disc">Disconnect this device (remove key)</button>
   </main>`;
   sh.classList.add("open"); sh.scrollTop = 0;
   try { history.pushState({s:1}, ""); } catch(e){}
   $("#back").onclick = () => history.state?.s ? history.back() : $("#sheet").classList.remove("open");
+  $("#copyk").onclick = async () => { const k = store.get("gh_token"), m = $("#copymsg");
+    if (!k) { m.textContent = "No key saved on this device."; return; }
+    try { await navigator.clipboard.writeText(k); m.textContent = "Copied. Paste it into the app on your other device."; }
+    catch (e) { m.textContent = k; m.style.userSelect = "all"; m.style.overflowWrap = "anywhere"; m.insertAdjacentHTML("afterend", `<p class="note">Couldn't copy automatically. Press and hold the key above to select and copy it.</p>`); } };
   $("#disc").onclick = () => { store.del("gh_token"); store.del("cache"); DATA = null; sh.classList.remove("open"); showSetup("Disconnected. Paste a key to connect again."); };
 }
 
